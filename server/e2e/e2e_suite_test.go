@@ -319,10 +319,6 @@ func (s *spyStreamer) NewStream(_ context.Context, mf *model.MediaFile, req stre
 // noopFFmpeg implements ffmpeg.FFmpeg with no-op methods.
 type noopFFmpeg struct{}
 
-func (n noopFFmpeg) Transcode(context.Context, ffmpeg.TranscodeOptions) (io.ReadCloser, error) {
-	return nil, errors.New("noop ffmpeg: transcode not supported")
-}
-
 func (n noopFFmpeg) ExtractImage(context.Context, string) (io.ReadCloser, error) {
 	return nil, errors.New("noop ffmpeg: extract image not supported")
 }
@@ -482,9 +478,8 @@ func setupTestDB() {
 	ds = &tests.MockDataStore{RealDS: persistence.New(db.Db())}
 	auth.Init(ds)
 
-	// Create the Subsonic Router with real DS, streamer spy, and real Decider
+	// Create the Subsonic Router with real DS and streamer spy
 	streamerSpy = &spyStreamer{}
-	decider := stream.NewTranscodeDecider(ds, noopFFmpeg{})
 	s := scanner.New(ctx, ds, artwork.NoopCacheWarmer(), events.NoopBroker(),
 		playlists.NewPlaylists(ds, core.NewImageUploadService()), metrics.NewNoopInstance())
 	router = subsonic.New(
@@ -502,7 +497,6 @@ func setupTestDB() {
 		playback.PlaybackServer(nil),
 		metrics.NewNoopInstance(),
 		lyrics.NewLyrics(nil),
-		decider,
 		nil,
 	)
 }

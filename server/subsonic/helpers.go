@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"mime"
 	"net/http"
 	"slices"
 	"sort"
@@ -163,16 +162,6 @@ func toItemGenres(genres model.Genres) []responses.ItemGenre {
 	return itemGenres
 }
 
-func getTranscoding(ctx context.Context) (format string, bitRate int) {
-	if trc, ok := request.TranscodingFrom(ctx); ok {
-		format = trc.TargetFormat
-	}
-	if plr, ok := request.PlayerFrom(ctx); ok {
-		bitRate = plr.MaxBitRate
-	}
-	return
-}
-
 func isClientInList(clientList, client string) bool {
 	if clientList == "" || client == "" {
 		return false
@@ -229,11 +218,6 @@ func childFromMediaFile(ctx context.Context, mf model.MediaFile) responses.Child
 		child.AverageRating = mf.AverageRating
 	}
 
-	format, _ := getTranscoding(ctx)
-	if mf.Suffix != "" && format != "" && mf.Suffix != format {
-		child.TranscodedSuffix = format
-		child.TranscodedContentType = mime.TypeByExtension("." + format)
-	}
 	child.BookmarkPosition = mf.BookmarkPosition
 	child.OpenSubsonicChild = osChildFromMediaFile(ctx, mf)
 	return child

@@ -14,7 +14,6 @@ type Player struct {
 	Client          string    `structs:"client" json:"client"`
 	IP              string    `structs:"ip" json:"ip"`
 	LastSeen        time.Time `structs:"last_seen" json:"lastSeen"`
-	TranscodingId   string    `structs:"transcoding_id" json:"transcodingId"`
 	MaxBitRate      int       `structs:"max_bit_rate" json:"maxBitRate"`
 	ReportRealPath  bool      `structs:"report_real_path" json:"reportRealPath"`
 	ScrobbleEnabled bool      `structs:"scrobble_enabled" json:"scrobbleEnabled"`

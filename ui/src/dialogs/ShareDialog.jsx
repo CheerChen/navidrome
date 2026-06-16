@@ -15,7 +15,6 @@ import {
 } from 'react-admin'
 import { useEffect, useState } from 'react'
 import { sharePlayerUrl } from '../utils'
-import { useTranscodingOptions } from './useTranscodingOptions'
 import { useDispatch, useSelector } from 'react-redux'
 import { closeShareMenu } from '../actions'
 import config from '../config'
@@ -38,8 +37,6 @@ export const ShareDialog = () => {
   useEffect(() => {
     setDescription('')
   }, [ids])
-  const { TranscodingOptionsInput, format, maxBitRate, originalFormat } =
-    useTranscodingOptions()
   const [createShare] = useCreate(
     'share',
     {
@@ -47,8 +44,6 @@ export const ShareDialog = () => {
       resourceIds: ids?.join(','),
       description,
       downloadable,
-      ...(!originalFormat && { format }),
-      ...(!originalFormat && { maxBitRate }),
     },
     {
       onSuccess: (res) => {
@@ -127,10 +122,6 @@ export const ShareDialog = () => {
               }}
             />
           )}
-          <TranscodingOptionsInput
-            fullWidth
-            label={translate('message.shareOriginalFormat')}
-          />
         </SimpleForm>
       </DialogContent>
       <DialogActions>

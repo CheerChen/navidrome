@@ -141,9 +141,11 @@ var _ = Describe("handleStream", func() {
 		token, _ := auth.CreateExpiringPublicToken(time.Now().Add(time.Hour), claims)
 		makeRequest(token)
 
+		// Transcoding has been removed: the streamer always serves raw,
+		// ignoring any Format/BitRate carried in the token.
 		Expect(streamer.called).To(BeTrue())
-		Expect(streamer.req.Format).To(Equal("mp3"))
-		Expect(streamer.req.BitRate).To(Equal(192))
+		Expect(streamer.req.Format).To(Equal("raw"))
+		Expect(streamer.req.BitRate).To(Equal(0))
 	})
 
 	It("returns 400 for an expired token", func() {

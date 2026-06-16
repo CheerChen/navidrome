@@ -78,7 +78,6 @@ var _ = Describe("serveIndex", func() {
 		Entry("baseURL", func() { conf.Server.BasePath = "base_url_test" }, "baseURL", "base_url_test"),
 		Entry("welcomeMessage", func() { conf.Server.UIWelcomeMessage = "Hello" }, "welcomeMessage", "Hello"),
 		Entry("maxSidebarPlaylists", func() { conf.Server.MaxSidebarPlaylists = 42 }, "maxSidebarPlaylists", float64(42)),
-		Entry("enableTranscodingConfig", func() { conf.Server.EnableTranscodingConfig = true }, "enableTranscodingConfig", true),
 		Entry("enableDownloads", func() { conf.Server.EnableDownloads = true }, "enableDownloads", true),
 		Entry("enableFavourites", func() { conf.Server.EnableFavourites = true }, "enableFavourites", true),
 		Entry("enableStarRating", func() { conf.Server.EnableStarRating = true }, "enableStarRating", true),

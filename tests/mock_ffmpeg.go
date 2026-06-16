@@ -32,13 +32,6 @@ func (ff *MockFFmpeg) IsProbeAvailable() bool {
 	return ff.ProbeAvailable
 }
 
-func (ff *MockFFmpeg) Transcode(_ context.Context, _ ffmpeg.TranscodeOptions) (io.ReadCloser, error) {
-	if ff.Error != nil {
-		return nil, ff.Error
-	}
-	return ff, nil
-}
-
 func (ff *MockFFmpeg) ExtractImage(context.Context, string) (io.ReadCloser, error) {
 	if ff.Error != nil {
 		return nil, ff.Error

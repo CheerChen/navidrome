@@ -206,14 +206,11 @@ func getPlayer(players core.Players) func(next http.Handler) http.Handler {
 			playerId := playerIDFromCookie(r, userName)
 			ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 			userAgent := canonicalUserAgent(r)
-			player, trc, err := players.Register(ctx, playerId, client, userAgent, ip)
+			player, err := players.Register(ctx, playerId, client, userAgent, ip)
 			if err != nil {
 				log.Error(ctx, "Could not register player", "username", userName, "client", client, err)
 			} else {
 				ctx = request.WithPlayer(ctx, *player)
-				if trc != nil {
-					ctx = request.WithTranscoding(ctx, *trc)
-				}
 				r = r.WithContext(ctx)
 
 				cookie := &http.Cookie{ //nolint:gosec // Secure omitted: Navidrome may run over plain HTTP

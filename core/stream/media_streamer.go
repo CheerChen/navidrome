@@ -2,23 +2,17 @@ package stream
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
 	"os"
 	"strconv"
-	"sync"
 	"time"
 
-	"github.com/navidrome/navidrome/conf"
-	"github.com/navidrome/navidrome/consts"
-	"github.com/navidrome/navidrome/core/ffmpeg"
 	"github.com/navidrome/navidrome/log"
 	"github.com/navidrome/navidrome/model"
 	"github.com/navidrome/navidrome/model/request"
-	"github.com/navidrome/navidrome/utils/cache"
 	"github.com/navidrome/navidrome/utils/req"
 )
 
@@ -26,108 +20,31 @@ type MediaStreamer interface {
 	NewStream(ctx context.Context, mf *model.MediaFile, req Request) (*Stream, error)
 }
 
-type TranscodingCache cache.FileCache
-
-func NewMediaStreamer(ds model.DataStore, t ffmpeg.FFmpeg, cache TranscodingCache) MediaStreamer {
-	return &mediaStreamer{
-		ds:         ds,
-		transcoder: t,
-		cache:      cache,
-		limiter:    NewTranscodeLimiter(conf.Server.Transcoding.MaxConcurrent, conf.Server.Transcoding.MaxConcurrentPerUser),
-	}
+func NewMediaStreamer() MediaStreamer {
+	return &mediaStreamer{}
 }
 
-type mediaStreamer struct {
-	ds         model.DataStore
-	transcoder ffmpeg.FFmpeg
-	cache      cache.FileCache
-	limiter    TranscodeLimiter
-}
+type mediaStreamer struct{}
 
-type streamJob struct {
-	ms         *mediaStreamer
-	mf         *model.MediaFile
-	filePath   string
-	format     string
-	bitRate    int
-	sampleRate int
-	bitDepth   int
-	channels   int
-	offset     int
-}
-
-func (j *streamJob) Key() string {
-	return fmt.Sprintf("%s.%s.%d.%d.%d.%d.%s.%d", j.mf.ID, j.mf.UpdatedAt.Format(time.RFC3339Nano), j.bitRate, j.sampleRate, j.bitDepth, j.channels, j.format, j.offset)
-}
-
-// NewStream creates a Stream for the given MediaFile and Request. It handles both raw streaming (no transcoding)
-// and transcoded streaming based on the requested format and bitrate. It also logs detailed information about
-// the streaming request and whether the transcoding result was served from cache or not.
-func (ms *mediaStreamer) NewStream(ctx context.Context, mf *model.MediaFile, req Request) (*Stream, error) {
-	var format string
-	var bitRate int
-	var cached bool
-	defer func() {
-		log.Info(ctx, "Streaming file", "title", mf.Title, "artist", mf.Artist, "format", format, "cached", cached,
-			"bitRate", bitRate, "sampleRate", req.SampleRate, "bitDepth", req.BitDepth, "channels", req.Channels,
-			"user", userName(ctx), "transcoding", format != "raw",
-			"originalFormat", mf.Suffix, "originalBitRate", mf.BitRate)
-	}()
-
-	format = req.Format
-	bitRate = req.BitRate
-	if format == "" || format == "raw" {
-		format = "raw"
-		bitRate = 0
-	}
-	s := &Stream{ctx: ctx, mf: mf, format: format, bitRate: bitRate}
+// NewStream creates a Stream that serves the original (raw) media file.
+// Transcoding has been removed, so the requested format/bitrate are ignored
+// and the source file is always streamed as-is.
+func (ms *mediaStreamer) NewStream(ctx context.Context, mf *model.MediaFile, _ Request) (*Stream, error) {
 	filePath := mf.AbsolutePath()
+	s := &Stream{ctx: ctx, mf: mf, format: mf.Suffix, bitRate: mf.BitRate}
 
-	if format == "raw" {
-		log.Debug(ctx, "Streaming RAW file", "id", mf.ID, "path", filePath,
-			"requestBitrate", req.BitRate, "requestFormat", req.Format, "requestOffset", req.Offset,
-			"originalBitrate", mf.BitRate, "originalFormat", mf.Suffix,
-			"selectedBitrate", bitRate, "selectedFormat", format)
-		f, err := os.Open(filePath)
-		if err != nil {
-			return nil, err
-		}
-		s.ReadCloser = f
-		s.Seeker = f
-		s.format = mf.Suffix
-		return s, nil
-	}
+	log.Debug(ctx, "Streaming RAW file", "id", mf.ID, "path", filePath,
+		"format", mf.Suffix, "bitRate", mf.BitRate)
 
-	job := &streamJob{
-		ms:         ms,
-		mf:         mf,
-		filePath:   filePath,
-		format:     format,
-		bitRate:    bitRate,
-		sampleRate: req.SampleRate,
-		bitDepth:   req.BitDepth,
-		channels:   req.Channels,
-		offset:     req.Offset,
-	}
-	r, err := ms.cache.Get(ctx, job)
+	f, err := os.Open(filePath)
 	if err != nil {
-		// Rate-limit rejections are already logged at warn level by the
-		// producer; treating them as cache failures here would both
-		// double-log and mask actual cache problems.
-		if !errors.Is(err, ErrTooManyTranscodes) {
-			log.Error(ctx, "Error accessing transcoding cache", "id", mf.ID, err)
-		}
 		return nil, err
 	}
-	cached = r.Cached
+	s.ReadCloser = f
+	s.Seeker = f
 
-	s.ReadCloser = r
-	s.Seeker = r.Seeker
-
-	log.Debug(ctx, "Streaming TRANSCODED file", "id", mf.ID, "path", filePath,
-		"requestBitrate", req.BitRate, "requestFormat", req.Format, "requestOffset", req.Offset,
-		"originalBitrate", mf.BitRate, "originalFormat", mf.Suffix,
-		"selectedBitrate", bitRate, "selectedFormat", format, "cached", cached, "seekable", s.Seekable())
+	log.Info(ctx, "Streaming file", "title", mf.Title, "artist", mf.Artist, "format", mf.Suffix,
+		"bitRate", mf.BitRate, "user", userName(ctx), "originalFormat", mf.Suffix, "originalBitRate", mf.BitRate)
 
 	return s, nil
 }
@@ -178,19 +95,17 @@ func (s *Stream) Serve(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	id := s.mf.ID
 	c, err := io.Copy(w, s)
 	if err != nil {
-		log.Error(ctx, "Error sending transcoded file", "id", id, err)
+		log.Error(ctx, "Error sending file", "id", id, err)
 		if c == 0 {
 			w.Header().Del("Content-Length")
-			return 0, fmt.Errorf("sending transcoded file: %w", err)
+			return 0, fmt.Errorf("sending file: %w", err)
 		}
 		return c, nil
 	}
 	if c == 0 {
-		log.Error(ctx, "Transcoding returned empty output, ffmpeg may have failed. "+
-			"Check that ffmpeg supports the requested codec. Enable Trace logging for ffmpeg stderr details",
-			"id", id, "format", s.ContentType())
+		log.Error(ctx, "Streaming returned empty output", "id", id, "format", s.ContentType())
 	} else {
-		log.Trace(ctx, "Success sending transcoded file", "id", id, "size", c)
+		log.Trace(ctx, "Success sending file", "id", id, "size", c)
 	}
 	return c, nil
 }
@@ -206,79 +121,6 @@ func NewStream(mf *model.MediaFile, format string, bitRate int, r io.ReadCloser)
 	}
 }
 
-var (
-	onceTranscodingCache     sync.Once
-	instanceTranscodingCache TranscodingCache
-)
-
-func GetTranscodingCache() TranscodingCache {
-	onceTranscodingCache.Do(func() {
-		instanceTranscodingCache = NewTranscodingCache()
-	})
-	return instanceTranscodingCache
-}
-
-func NewTranscodingCache() TranscodingCache {
-	return cache.NewFileCache("Transcoding", conf.Server.TranscodingCacheSize,
-		consts.TranscodingCacheDir, consts.DefaultTranscodingCacheMaxItems,
-		func(ctx context.Context, arg cache.Item) (io.Reader, error) {
-			job := arg.(*streamJob)
-			command := LookupTranscodeCommand(ctx, job.ms.ds, job.format)
-			if command == "" {
-				log.Error(ctx, "No transcoding command available", "format", job.format)
-				return nil, os.ErrInvalid
-			}
-
-			release, err := job.ms.limiter.Acquire(ctx, limiterKey(ctx))
-			if err != nil {
-				log.Warn(ctx, "Refusing transcode: concurrent transcode limit reached",
-					"id", job.mf.ID, "user", userName(ctx),
-					"maxConcurrent", conf.Server.Transcoding.MaxConcurrent,
-					"maxPerUser", conf.Server.Transcoding.MaxConcurrentPerUser)
-				return nil, err
-			}
-
-			// Choose the context that drives the ffmpeg process.
-			//
-			// When the limiter is enabled, force the request context so a
-			// client disconnect cancels ffmpeg and frees the slot promptly.
-			// Otherwise a client could open many transcodes, disconnect
-			// immediately, and still leave the configured cap's worth of
-			// ffmpeg processes draining in the background — which is exactly
-			// the DoS the limiter is meant to prevent.
-			//
-			// When the limiter is disabled, preserve the legacy behavior
-			// governed by Transcoding.EnableCancellation so unchanged configs
-			// keep their previous observable behavior.
-			var transcodingCtx context.Context
-			if job.ms.limiter.Enabled() || conf.Server.Transcoding.EnableCancellation {
-				transcodingCtx = ctx
-			} else {
-				transcodingCtx = request.AddValues(context.Background(), ctx)
-			}
-
-			out, err := job.ms.transcoder.Transcode(transcodingCtx, ffmpeg.TranscodeOptions{
-				Command:    command,
-				Format:     job.format,
-				FilePath:   job.filePath,
-				BitRate:    job.bitRate,
-				SampleRate: job.sampleRate,
-				BitDepth:   job.bitDepth,
-				Channels:   job.channels,
-				Offset:     job.offset,
-			})
-			if err != nil {
-				release()
-				log.Error(ctx, "Error starting transcoder", "id", job.mf.ID, err)
-				return nil, os.ErrInvalid
-			}
-			// Tie the slot to the ffmpeg process: copyAndClose calls Close
-			// on this reader after io.Copy returns, which is exactly when
-			// ffmpeg has exited (either EOF or context cancellation).
-			return &releasingReadCloser{ReadCloser: out, release: release}, nil
-		})
-}
-
 // userName extracts the username from the context for logging purposes.
 func userName(ctx context.Context) string {
 	if user, ok := request.UserFrom(ctx); !ok {
@@ -286,17 +128,4 @@ func userName(ctx context.Context) string {
 	} else {
 		return user.UserName
 	}
-}
-
-// limiterKey returns the per-user bucket key used by the transcode limiter.
-// For anonymous requests (e.g. public shares) it returns the empty string,
-// which signals the limiter to skip the per-user cap entirely — otherwise
-// every anonymous viewer of a public share would collide on the same key
-// and starve each other within MaxConcurrentPerUser slots. The global cap
-// still applies and remains the protection against runaway anonymous load.
-func limiterKey(ctx context.Context) string {
-	if user, ok := request.UserFrom(ctx); ok {
-		return user.UserName
-	}
-	return ""
 }

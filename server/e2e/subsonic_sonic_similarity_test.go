@@ -16,7 +16,6 @@ import (
 	"github.com/navidrome/navidrome/core/playlists"
 	"github.com/navidrome/navidrome/core/scrobbler"
 	"github.com/navidrome/navidrome/core/sonic"
-	"github.com/navidrome/navidrome/core/stream"
 	"github.com/navidrome/navidrome/model"
 	"github.com/navidrome/navidrome/server/events"
 	"github.com/navidrome/navidrome/server/subsonic"
@@ -32,7 +31,6 @@ func buildSonicRouter(provider sonic.Provider) *subsonic.Router {
 	loader := &mockSonicPluginLoader{provider: provider}
 	m := matcher.New(ds)
 	sonicSvc := sonic.New(ds, loader, m)
-	decider := stream.NewTranscodeDecider(ds, noopFFmpeg{})
 	return subsonic.New(
 		ds,
 		noopArtwork{},
@@ -48,7 +46,6 @@ func buildSonicRouter(provider sonic.Provider) *subsonic.Router {
 		playback.PlaybackServer(nil),
 		metrics.NewNoopInstance(),
 		lyrics.NewLyrics(nil),
-		decider,
 		sonicSvc,
 	)
 }

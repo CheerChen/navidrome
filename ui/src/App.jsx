@@ -6,7 +6,6 @@ import { HotKeys } from 'react-hotkeys'
 import dataProvider from './dataProvider'
 import authProvider from './authProvider'
 import { Layout, Login, Logout } from './layout'
-import transcoding from './transcoding'
 import player from './player'
 import user from './user'
 import song from './song'
@@ -33,7 +32,6 @@ import {
   replayGainReducer,
   downloadMenuDialogReducer,
   shareDialogReducer,
-  transcodingReducer,
 } from './reducers'
 import createAdminStore from './store/createAdminStore'
 import { i18nProvider } from './i18n'
@@ -73,7 +71,6 @@ const adminStore = createAdminStore({
     activity: activityReducer,
     settings: settingsReducer,
     replayGain: replayGainReducer,
-    transcoding: transcodingReducer,
   },
 })
 
@@ -119,15 +116,6 @@ const Admin = (props) => {
           {...player}
           options={{ subMenu: 'settings' }}
         />,
-        permissions === 'admin' ? (
-          <Resource
-            name="transcoding"
-            {...transcoding}
-            options={{ subMenu: 'settings' }}
-          />
-        ) : (
-          <Resource name="transcoding" />
-        ),
         permissions === 'admin' ? (
           <Resource
             name="library"

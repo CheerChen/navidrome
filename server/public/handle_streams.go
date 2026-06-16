@@ -48,15 +48,9 @@ func (pub *Router) handleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stream, err := pub.streamer.NewStream(ctx, mf, streampkg.Request{
-		Format: info.format, BitRate: info.bitrate,
-	})
+	// Transcoding has been removed: shared streams always serve the original (raw) file.
+	stream, err := pub.streamer.NewStream(ctx, mf, streampkg.Request{Format: "raw"})
 	if err != nil {
-		if errors.Is(err, streampkg.ErrTooManyTranscodes) {
-			w.Header().Set("Retry-After", strconv.Itoa(streampkg.RetryAfterSeconds))
-			http.Error(w, "too many concurrent transcodes, please retry shortly", http.StatusTooManyRequests)
-			return
-		}
 		log.Error(ctx, "Error starting shared stream", err)
 		http.Error(w, "invalid request", http.StatusInternalServerError)
 		return
