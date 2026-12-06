@@ -1,6 +1,8 @@
 package subsonic
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -15,16 +17,6 @@ import (
 	"github.com/navidrome/navidrome/utils/req"
 )
 
-func rejectTranscodingRequest(format string, bitRate int) error {
-	if bitRate > 0 {
-		return newError(responses.ErrorGeneric, "transcoding is disabled; raw streaming only")
-	}
-	if format != "" && format != "raw" {
-		return newError(responses.ErrorGeneric, "transcoding is disabled; raw streaming only")
-	}
-	return nil
-}
-
 func (api *Router) Stream(w http.ResponseWriter, r *http.Request) (*responses.Subsonic, error) {
 	ctx := r.Context()
 	p := req.Params(r)
@@ -35,16 +27,13 @@ func (api *Router) Stream(w http.ResponseWriter, r *http.Request) (*responses.Su
 	maxBitRate := p.IntOr("maxBitRate", 0)
 	format, _ := p.String("format")
 	timeOffset := p.IntOr("timeOffset", 0)
-	if err := rejectTranscodingRequest(format, maxBitRate); err != nil {
-		return nil, err
-	}
 
 	mf, err := api.ds.MediaFile(ctx).Get(id)
 	if err != nil {
 		return nil, err
 	}
 
-	streamReq := stream.Request{Format: "raw", Offset: timeOffset}
+	streamReq := api.transcodeDecision.ResolveRequest(ctx, mf, format, maxBitRate, timeOffset)
 	stream, err := api.streamer.NewStream(ctx, mf, streamReq)
 	if err != nil {
 		return nil, err
@@ -85,11 +74,24 @@ func (api *Router) Download(w http.ResponseWriter, r *http.Request) (*responses.
 
 	maxBitRate := p.IntOr("bitrate", 0)
 	format, _ := p.String("format")
-	if err := rejectTranscodingRequest(format, maxBitRate); err != nil {
-		return nil, err
+
+	if format == "" {
+		if conf.Server.AutoTranscodeDownload {
+			// if we are not provided a format, see if we have requested transcoding for this client
+			// This must be enabled via a config option. For the UI, we are always given an option.
+			// This will impact other clients which do not use the UI
+			transcoding, ok := request.TranscodingFrom(ctx)
+
+			if !ok {
+				format = "raw"
+			} else {
+				format = transcoding.TargetFormat
+				maxBitRate = transcoding.DefaultBitRate
+			}
+		} else {
+			format = "raw"
+		}
 	}
-	format = "raw"
-	maxBitRate = 0
 
 	setHeaders := func(name string) {
 		name = strings.ReplaceAll(name, ",", "_")
@@ -100,7 +102,7 @@ func (api *Router) Download(w http.ResponseWriter, r *http.Request) (*responses.
 
 	switch v := entity.(type) {
 	case *model.MediaFile:
-		streamReq := stream.Request{Format: "raw"}
+		streamReq := api.transcodeDecision.ResolveRequest(ctx, v, format, maxBitRate, 0)
 		stream, err := api.streamer.NewStream(ctx, v, streamReq)
 		if err != nil {
 			return nil, err
@@ -120,14 +122,28 @@ func (api *Router) Download(w http.ResponseWriter, r *http.Request) (*responses.
 		return nil, err
 	case *model.Album:
 		setHeaders(v.Name)
-		return nil, api.archiver.ZipAlbum(ctx, id, format, maxBitRate, w)
+		return nil, handleArchiveErr(ctx, id, api.archiver.ZipAlbum(ctx, id, format, maxBitRate, w))
 	case *model.Artist:
 		setHeaders(v.Name)
-		return nil, api.archiver.ZipArtist(ctx, id, format, maxBitRate, w)
+		return nil, handleArchiveErr(ctx, id, api.archiver.ZipArtist(ctx, id, format, maxBitRate, w))
 	case *model.Playlist:
 		setHeaders(v.Name)
-		return nil, api.archiver.ZipPlaylist(ctx, id, format, maxBitRate, w)
+		return nil, handleArchiveErr(ctx, id, api.archiver.ZipPlaylist(ctx, id, format, maxBitRate, w))
 	default:
 		return nil, model.ErrNotFound
 	}
+}
+
+// handleArchiveErr swallows ErrTooManyTranscodes from archive downloads so the
+// outer error handler does not try to write a 429 onto a response whose status
+// and Content-Disposition have already been flushed. The archive ends up with
+// the tracks that were written before the rejection (the rejected track and
+// any following ones are omitted); the server-side log is the unambiguous
+// signal operators can act on.
+func handleArchiveErr(ctx context.Context, id string, err error) error {
+	if errors.Is(err, stream.ErrTooManyTranscodes) {
+		log.Warn(ctx, "Archive download finalized early: transcode cap reached", "id", id, err)
+		return nil
+	}
+	return err
 }

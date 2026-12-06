@@ -27,7 +27,6 @@ docker-compose.yml
 !contrib/docker-compose.yml
 binaries
 navidrome-*
-!ui/patches/navidrome-*
 /ndpgen
 AGENTS.md
 .github/prompts

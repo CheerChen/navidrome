@@ -48,39 +48,59 @@ var _ = Describe("Media Retrieval Endpoints", Ordered, func() {
 			Expect(streamerSpy.LastRequest.Format).To(Equal("raw"))
 		})
 
-		It("rejects explicit transcoding requests", func() {
-			resp := doReq("stream", "id", trackID, "format", "opus", "maxBitRate", "128")
+		It("transcodes to different format with bitrate", func() {
+			w := doRawReq("stream", "id", trackID, "format", "opus", "maxBitRate", "128")
 
-			Expect(resp.Status).To(Equal(responses.StatusFailed))
-			Expect(resp.Error).ToNot(BeNil())
+			Expect(w.Code).To(Equal(http.StatusOK))
+			Expect(streamerSpy.LastRequest.Format).To(Equal("opus"))
+			Expect(streamerSpy.LastRequest.BitRate).To(Equal(128))
 		})
 
-		It("rejects bitrate-only downsampling requests", func() {
-			resp := doReq("stream", "id", trackID, "maxBitRate", "128")
+		It("downsamples when only maxBitRate is specified (lower than source)", func() {
+			DeferCleanup(configtest.SetupConfig())
+			conf.Server.DefaultDownsamplingFormat = "opus"
 
-			Expect(resp.Status).To(Equal(responses.StatusFailed))
-			Expect(resp.Error).ToNot(BeNil())
+			w := doRawReq("stream", "id", trackID, "maxBitRate", "128")
+
+			Expect(w.Code).To(Equal(http.StatusOK))
+			Expect(streamerSpy.LastRequest.Format).To(Equal("opus"))
+			Expect(streamerSpy.LastRequest.BitRate).To(Equal(128))
 		})
 
-		It("rejects same-format bitrate reduction requests", func() {
-			resp := doReq("stream", "id", trackID, "format", "mp3", "maxBitRate", "128")
-
-			Expect(resp.Status).To(Equal(responses.StatusFailed))
-			Expect(resp.Error).ToNot(BeNil())
-		})
-
-		It("rejects unknown format requests", func() {
-			resp := doReq("stream", "id", trackID, "format", "xyz")
-
-			Expect(resp.Status).To(Equal(responses.StatusFailed))
-			Expect(resp.Error).ToNot(BeNil())
-		})
-
-		It("passes timeOffset through", func() {
-			w := doRawReq("stream", "id", trackID, "timeOffset", "30")
+		It("streams raw when maxBitRate is higher than source", func() {
+			w := doRawReq("stream", "id", trackID, "maxBitRate", "999")
 
 			Expect(w.Code).To(Equal(http.StatusOK))
 			Expect(streamerSpy.LastRequest.Format).To(Equal("raw"))
+		})
+
+		It("streams raw when format matches source and no bitrate reduction", func() {
+			w := doRawReq("stream", "id", trackID, "format", "mp3", "maxBitRate", "320")
+
+			Expect(w.Code).To(Equal(http.StatusOK))
+			Expect(streamerSpy.LastRequest.Format).To(Equal("raw"))
+		})
+
+		It("transcodes when same format but lower bitrate", func() {
+			w := doRawReq("stream", "id", trackID, "format", "mp3", "maxBitRate", "128")
+
+			Expect(w.Code).To(Equal(http.StatusOK))
+			Expect(streamerSpy.LastRequest.Format).To(Equal("mp3"))
+			Expect(streamerSpy.LastRequest.BitRate).To(Equal(128))
+		})
+
+		It("falls back to default downsampling format for unknown format", func() {
+			w := doRawReq("stream", "id", trackID, "format", "xyz")
+
+			Expect(w.Code).To(Equal(http.StatusOK))
+			Expect(streamerSpy.LastRequest.Format).To(Equal("opus"))
+		})
+
+		It("passes timeOffset through", func() {
+			w := doRawReq("stream", "id", trackID, "format", "opus", "maxBitRate", "128", "timeOffset", "30")
+
+			Expect(w.Code).To(Equal(http.StatusOK))
+			Expect(streamerSpy.LastRequest.Format).To(Equal("opus"))
 			Expect(streamerSpy.LastRequest.Offset).To(Equal(30))
 		})
 	})
@@ -114,14 +134,15 @@ var _ = Describe("Media Retrieval Endpoints", Ordered, func() {
 			Expect(streamerSpy.LastRequest.Format).To(Equal("raw"))
 		})
 
-		It("rejects explicit download transcoding requests", func() {
+		It("downloads with explicit format and bitrate", func() {
 			DeferCleanup(configtest.SetupConfig())
 			conf.Server.EnableDownloads = true
 
-			resp := doReq("download", "id", trackID, "format", "opus", "bitrate", "128")
+			w := doRawReq("download", "id", trackID, "format", "opus", "bitrate", "128")
 
-			Expect(resp.Status).To(Equal(responses.StatusFailed))
-			Expect(resp.Error).ToNot(BeNil())
+			Expect(w.Code).To(Equal(http.StatusOK))
+			Expect(streamerSpy.LastRequest.Format).To(Equal("opus"))
+			Expect(streamerSpy.LastRequest.BitRate).To(Equal(128))
 		})
 
 		It("returns error when downloads are disabled", func() {

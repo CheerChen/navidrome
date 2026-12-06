@@ -16,6 +16,7 @@ import (
 
 var Set = wire.NewSet(
 	stream.NewMediaStreamer,
+	stream.GetTranscodingCache,
 	NewArchiver,
 	NewPlayers,
 	NewShare,
@@ -25,6 +26,7 @@ var Set = wire.NewSet(
 	NewMaintenance,
 	NewImageUploadService,
 	wire.Bind(new(playlists.ImageUploadService), new(ImageUploadService)),
+	stream.NewTranscodeDecider,
 	agents.GetAgents,
 	external.NewProvider,
 	matcher.New,

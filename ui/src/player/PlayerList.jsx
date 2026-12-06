@@ -4,6 +4,7 @@ import {
   TextField,
   DateField,
   FunctionField,
+  ReferenceField,
   Filter,
   SearchInput,
 } from 'react-admin'
@@ -35,6 +36,9 @@ const PlayerList = ({ permissions, ...props }) => {
         <Datagrid rowClick="edit">
           <TextField source="name" />
           {permissions === 'admin' && <TextField source="userName" />}
+          <ReferenceField source="transcodingId" reference="transcoding">
+            <TextField source="name" />
+          </ReferenceField>
           <FunctionField
             source="maxBitRate"
             render={(r) => (r.maxBitRate ? r.maxBitRate : '-')}

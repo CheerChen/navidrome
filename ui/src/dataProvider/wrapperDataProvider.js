@@ -35,14 +35,7 @@ const getSelectedLibraries = () => {
 // Function to apply library filtering to appropriate resources
 const applyLibraryFilter = (resource, params) => {
   // Content resources that should be filtered by selected libraries
-  const filteredResources = [
-    'album',
-    'albumShuffle',
-    'song',
-    'artist',
-    'playlistTrack',
-    'tag',
-  ]
+  const filteredResources = ['album', 'song', 'artist', 'playlistTrack', 'tag']
 
   // Get selected libraries from localStorage
   const selectedLibraries = getSelectedLibraries()
@@ -74,7 +67,6 @@ const mapResource = (resource, params) => {
       return [`playlist/${plsId}/tracks`, params]
     }
     case 'album':
-    case 'albumShuffle':
     case 'song':
     case 'artist':
     case 'tag': {
@@ -145,8 +137,9 @@ const updateUser = async (params) => {
     data: userData,
   })
 
-  // Then handle library associations for non-admin users
-  if (!userData.isAdmin && libraryIds !== undefined) {
+  // Then handle library associations for non-admin users. Only admins can call
+  // this endpoint; for self-edits the server manages library assignments
+  if (isAdmin() && !userData.isAdmin && libraryIds !== undefined) {
     await handleUserLibraryAssociation(userId, libraryIds)
   }
 

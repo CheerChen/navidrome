@@ -23,7 +23,7 @@ const albumLists = {
         activeIcon={AlbumIcon}
       />
     ),
-    params: 'sort=max_year&order=DESC&filter={}',
+    params: 'sort=name&order=ASC&filter={}',
   },
   random: {
     icon: <ShuffleIcon />,
@@ -80,4 +80,4 @@ const albumLists = {
 }
 
 export default albumLists
-export const defaultAlbumList = 'all'
+export const defaultAlbumList = 'recentlyAdded'

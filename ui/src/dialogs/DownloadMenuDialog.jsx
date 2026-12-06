@@ -10,6 +10,7 @@ import {
 import subsonic from '../subsonic'
 import { closeDownloadMenu } from '../actions'
 import { formatBytes } from '../utils'
+import { useTranscodingOptions } from './useTranscodingOptions'
 
 const DownloadMenuDialog = () => {
   const { open, record, recordType } = useSelector(
@@ -17,6 +18,9 @@ const DownloadMenuDialog = () => {
   )
   const dispatch = useDispatch()
   const translate = useTranslate()
+
+  const { TranscodingOptionsInput, format, maxBitRate, originalFormat } =
+    useTranscodingOptions()
 
   const handleClose = (e) => {
     dispatch(closeDownloadMenu())
@@ -26,7 +30,11 @@ const DownloadMenuDialog = () => {
   const handleDownload = (e) => {
     if (record) {
       const id = record.mediaFileId || record.id
-      subsonic.download(id, 'raw')
+      if (originalFormat) {
+        subsonic.download(id, 'raw')
+      } else {
+        subsonic.download(id, format, maxBitRate?.toString())
+      }
       dispatch(closeDownloadMenu())
     }
     e.stopPropagation()
@@ -51,7 +59,12 @@ const DownloadMenuDialog = () => {
           })}
       </DialogTitle>
       <DialogContent>
-        <SimpleForm toolbar={null} variant={'outlined'} />
+        <SimpleForm toolbar={null} variant={'outlined'}>
+          <TranscodingOptionsInput
+            fullWidth
+            label={translate('message.downloadOriginalFormat')}
+          />
+        </SimpleForm>
       </DialogContent>
       <DialogActions>
         <Button onClick={handleClose} color="secondary">

@@ -385,6 +385,8 @@ var _ = Describe("Middlewares", func() {
 				Expect(next.called).To(BeTrue())
 				player, _ := request.PlayerFrom(next.req.Context())
 				Expect(player.ID).To(Equal("123"))
+				_, ok := request.TranscodingFrom(next.req.Context())
+				Expect(ok).To(BeFalse())
 			})
 
 			It("returns the playerId in the cookie", func() {
@@ -393,6 +395,26 @@ var _ = Describe("Middlewares", func() {
 			})
 		})
 
+		Context("Player has transcoding configured", func() {
+			BeforeEach(func() {
+				cookie := &http.Cookie{
+					Name:   playerIDCookieName("someone"),
+					Value:  "123",
+					MaxAge: consts.CookieExpiry,
+				}
+				r.AddCookie(cookie)
+				mockedPlayers.transcoding = &model.Transcoding{ID: "12"}
+				gp := getPlayer(mockedPlayers)(next)
+				gp.ServeHTTP(w, r)
+			})
+
+			It("stores the player in the context", func() {
+				player, _ := request.PlayerFrom(next.req.Context())
+				Expect(player.ID).To(Equal("123"))
+				transcoding, _ := request.TranscodingFrom(next.req.Context())
+				Expect(transcoding.ID).To(Equal("12"))
+			})
+		})
 	})
 
 	Describe("validateCredentials", func() {
@@ -494,15 +516,16 @@ func (mh *mockHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 type mockPlayers struct {
 	core.Players
+	transcoding *model.Transcoding
 }
 
 func (mp *mockPlayers) Get(ctx context.Context, playerId string) (*model.Player, error) {
 	return &model.Player{ID: playerId}, nil
 }
 
-func (mp *mockPlayers) Register(ctx context.Context, id, client, typ, ip string) (*model.Player, error) {
+func (mp *mockPlayers) Register(ctx context.Context, id, client, typ, ip string) (*model.Player, *model.Transcoding, error) {
 	if client == "error" {
-		return nil, errors.New(client)
+		return nil, nil, errors.New(client)
 	}
-	return &model.Player{ID: id}, nil
+	return &model.Player{ID: id}, mp.transcoding, nil
 }

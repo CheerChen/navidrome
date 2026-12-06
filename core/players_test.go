@@ -22,14 +22,14 @@ var _ = Describe("Players", func() {
 
 	BeforeEach(func() {
 		repo = &mockPlayerRepository{}
-		ds := &tests.MockDataStore{MockedPlayer: repo}
+		ds := &tests.MockDataStore{MockedPlayer: repo, MockedTranscoding: &tests.MockTranscodingRepo{}}
 		players = NewPlayers(ds)
 		beforeRegister = time.Now()
 	})
 
 	Describe("Register", func() {
 		It("creates a new player when no ID is specified", func() {
-			p, err := players.Register(ctx, "", "client", "chrome", "1.2.3.4")
+			p, trc, err := players.Register(ctx, "", "client", "chrome", "1.2.3.4")
 			Expect(err).ToNot(HaveOccurred())
 			Expect(p.ID).ToNot(BeEmpty())
 			Expect(p.LastSeen).To(BeTemporally(">=", beforeRegister))
@@ -37,41 +37,45 @@ var _ = Describe("Players", func() {
 			Expect(p.UserId).To(Equal("userid"))
 			Expect(p.UserAgent).To(Equal("chrome"))
 			Expect(repo.lastSaved).To(Equal(p))
+			Expect(trc).To(BeNil())
 		})
 
 		It("creates a new player if it cannot find any matching player", func() {
-			p, err := players.Register(ctx, "123", "client", "chrome", "1.2.3.4")
+			p, trc, err := players.Register(ctx, "123", "client", "chrome", "1.2.3.4")
 			Expect(err).ToNot(HaveOccurred())
 			Expect(p.ID).ToNot(BeEmpty())
 			Expect(p.LastSeen).To(BeTemporally(">=", beforeRegister))
 			Expect(repo.lastSaved).To(Equal(p))
+			Expect(trc).To(BeNil())
 		})
 
 		It("creates a new player if client does not match the one in DB", func() {
 			plr := &model.Player{ID: "123", Name: "A Player", Client: "client1111", LastSeen: time.Time{}}
 			repo.add(plr)
-			p, err := players.Register(ctx, "123", "client2222", "chrome", "1.2.3.4")
+			p, trc, err := players.Register(ctx, "123", "client2222", "chrome", "1.2.3.4")
 			Expect(err).ToNot(HaveOccurred())
 			Expect(p.ID).ToNot(BeEmpty())
 			Expect(p.ID).ToNot(Equal("123"))
 			Expect(p.LastSeen).To(BeTemporally(">=", beforeRegister))
 			Expect(p.Client).To(Equal("client2222"))
+			Expect(trc).To(BeNil())
 		})
 
 		It("finds players by ID", func() {
 			plr := &model.Player{ID: "123", Name: "A Player", Client: "client", LastSeen: time.Time{}}
 			repo.add(plr)
-			p, err := players.Register(ctx, "123", "client", "chrome", "1.2.3.4")
+			p, trc, err := players.Register(ctx, "123", "client", "chrome", "1.2.3.4")
 			Expect(err).ToNot(HaveOccurred())
 			Expect(p.ID).To(Equal("123"))
 			Expect(p.LastSeen).To(BeTemporally(">=", beforeRegister))
 			Expect(repo.lastSaved).To(Equal(p))
+			Expect(trc).To(BeNil())
 		})
 
 		It("finds player by client and user names when ID is not found", func() {
 			plr := &model.Player{ID: "123", Name: "A Player", Client: "client", UserId: "userid", UserAgent: "chrome", LastSeen: time.Time{}}
 			repo.add(plr)
-			p, err := players.Register(ctx, "999", "client", "chrome", "1.2.3.4")
+			p, _, err := players.Register(ctx, "999", "client", "chrome", "1.2.3.4")
 			Expect(err).ToNot(HaveOccurred())
 			Expect(p.ID).To(Equal("123"))
 			Expect(p.LastSeen).To(BeTemporally(">=", beforeRegister))
@@ -81,11 +85,22 @@ var _ = Describe("Players", func() {
 		It("finds player by client and user names when not ID is provided", func() {
 			plr := &model.Player{ID: "123", Name: "A Player", Client: "client", UserId: "userid", UserAgent: "chrome", LastSeen: time.Time{}}
 			repo.add(plr)
-			p, err := players.Register(ctx, "", "client", "chrome", "1.2.3.4")
+			p, _, err := players.Register(ctx, "", "client", "chrome", "1.2.3.4")
 			Expect(err).ToNot(HaveOccurred())
 			Expect(p.ID).To(Equal("123"))
 			Expect(p.LastSeen).To(BeTemporally(">=", beforeRegister))
 			Expect(repo.lastSaved).To(Equal(p))
+		})
+
+		It("finds player by ID and return its transcoding", func() {
+			plr := &model.Player{ID: "123", Name: "A Player", Client: "client", LastSeen: time.Time{}, TranscodingId: "1"}
+			repo.add(plr)
+			p, trc, err := players.Register(ctx, "123", "client", "chrome", "1.2.3.4")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(p.ID).To(Equal("123"))
+			Expect(p.LastSeen).To(BeTemporally(">=", beforeRegister))
+			Expect(repo.lastSaved).To(Equal(p))
+			Expect(trc.ID).To(Equal("1"))
 		})
 
 		Context("bad username casing", func() {
@@ -96,7 +111,7 @@ var _ = Describe("Players", func() {
 			It("finds player by client and user names when not ID is provided", func() {
 				plr := &model.Player{ID: "123", Name: "A Player", Client: "client", UserId: "userid", UserAgent: "chrome", LastSeen: time.Time{}}
 				repo.add(plr)
-				p, err := players.Register(ctx, "", "client", "chrome", "1.2.3.4")
+				p, _, err := players.Register(ctx, "", "client", "chrome", "1.2.3.4")
 				Expect(err).ToNot(HaveOccurred())
 				Expect(p.ID).To(Equal("123"))
 				Expect(p.LastSeen).To(BeTemporally(">=", beforeRegister))

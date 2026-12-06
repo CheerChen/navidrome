@@ -14,6 +14,7 @@ const (
 	Client         = contextKey("client")
 	Version        = contextKey("version")
 	Player         = contextKey("player")
+	Transcoding    = contextKey("transcoding")
 	ClientUniqueId = contextKey("clientUniqueId")
 	ReverseProxyIp = contextKey("reverseProxyIp")
 	InternalAuth   = contextKey("internalAuth") // Used for internal API calls, e.g., from the plugins
@@ -25,6 +26,7 @@ var allKeys = []contextKey{
 	Client,
 	Version,
 	Player,
+	Transcoding,
 	ClientUniqueId,
 	ReverseProxyIp,
 	InternalAuth,
@@ -48,6 +50,10 @@ func WithVersion(ctx context.Context, version string) context.Context {
 
 func WithPlayer(ctx context.Context, player model.Player) context.Context {
 	return context.WithValue(ctx, Player, player)
+}
+
+func WithTranscoding(ctx context.Context, t model.Transcoding) context.Context {
+	return context.WithValue(ctx, Transcoding, t)
 }
 
 func WithClientUniqueId(ctx context.Context, clientUniqueId string) context.Context {
@@ -84,6 +90,11 @@ func VersionFrom(ctx context.Context) (string, bool) {
 
 func PlayerFrom(ctx context.Context) (model.Player, bool) {
 	v, ok := ctx.Value(Player).(model.Player)
+	return v, ok
+}
+
+func TranscodingFrom(ctx context.Context) (model.Transcoding, bool) {
+	v, ok := ctx.Value(Transcoding).(model.Transcoding)
 	return v, ok
 }
 

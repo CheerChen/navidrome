@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { Redirect, useLocation } from 'react-router-dom'
 import {
   AutocompleteArrayInput,
   Filter,
@@ -37,7 +36,6 @@ import { AlbumLinkField } from './AlbumLinkField'
 import { SongBulkActions, QualityInfo, useSelectedFields } from '../common'
 import config from '../config'
 import ExpandInfoDialog from '../dialogs/ExpandInfoDialog'
-import { getPersistedListParams, listParamsToSearch } from '../store/listParams'
 
 const useStyles = makeStyles({
   contextHeader: {
@@ -135,7 +133,6 @@ const SongList = (props) => {
   const dispatch = useDispatch()
   const isXsmall = useMediaQuery((theme) => theme.breakpoints.down('xs'))
   const isDesktop = useMediaQuery((theme) => theme.breakpoints.up('md'))
-  const location = useLocation()
   useResourceRefresh('song')
 
   const handleRowClick = (id, basePath, record) => {
@@ -146,9 +143,11 @@ const SongList = (props) => {
     return {
       album: isDesktop && <AlbumLinkField source="album" sortByOrder={'ASC'} />,
       artist: <ArtistLinkField source="artist" />,
-      composer: <ArtistLinkField source="composer" />,
+      composer: <ArtistLinkField source="composer" sortable={false} />,
       albumArtist: <ArtistLinkField source="albumArtist" />,
-      trackNumber: isDesktop && <NumberField source="trackNumber" />,
+      trackNumber: isDesktop && (
+        <NumberField source="trackNumber" sortable={false} />
+      ),
       playCount: isDesktop && (
         <NumberField source="playCount" sortByOrder={'DESC'} />
       ),
@@ -207,23 +206,16 @@ const SongList = (props) => {
     ],
   })
 
-  if (!location.search) {
-    const search = listParamsToSearch(getPersistedListParams('song'))
-    if (search) {
-      return <Redirect to={`/song?${search}`} />
-    }
-  }
-
   return (
     <>
       <List
         {...props}
-        sort={{ field: 'year', order: 'DESC' }}
+        sort={{ field: 'title', order: 'ASC' }}
         exporter={false}
         bulkActionButtons={<SongBulkActions />}
         actions={<SongListActions />}
         filters={<SongFilter />}
-        perPage={isXsmall ? 50 : 25}
+        perPage={isXsmall ? 50 : 15}
       >
         {isXsmall ? (
           <SongSimpleList />

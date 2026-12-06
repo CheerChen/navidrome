@@ -5,7 +5,7 @@ import ShuffleIcon from '@material-ui/icons/Shuffle'
 import { playTracks } from '../actions'
 import PropTypes from 'prop-types'
 
-export const ShuffleAllButton = ({ filters, resource }) => {
+export const ShuffleAllButton = ({ filters }) => {
   const translate = useTranslate()
   const dataProvider = useDataProvider()
   const dispatch = useDispatch()
@@ -14,7 +14,7 @@ export const ShuffleAllButton = ({ filters, resource }) => {
 
   const handleOnClick = () => {
     dataProvider
-      .getList(resource, {
+      .getList('song', {
         pagination: { page: 1, perPage: 500 },
         sort: { field: 'random', order: 'ASC' },
         filter: filters,
@@ -43,9 +43,7 @@ export const ShuffleAllButton = ({ filters, resource }) => {
 
 ShuffleAllButton.propTypes = {
   filters: PropTypes.object,
-  resource: PropTypes.string,
 }
 ShuffleAllButton.defaultProps = {
   filters: {},
-  resource: 'song',
 }
